@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Block Puzzle</title>
+  <style>
+    :root {
+      --bg1: #5a3f87;
+      --bg2: #3a2a58;
+      --board-bg: #2a2035;
+      --grid: #231b2d;
+      --cell: 42px;       /* TABLA HUCRESI BOYU */
+      --gap: 4px;
+      --radius: 8px;
+      --text: #f3f1ff;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Arial, sans-serif;
+      color: var(--text);
+      background: radial-gradient(circle at 50% 20%, var(--bg1) 0%, var(--bg2) 65%);
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+    }
+
+    .hidden { display: none !important; }
+
+    /* GIRIS EKRANI */
+    #startScreen {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(160deg, rgba(0,0,0,0.35), rgba(0,0,0,0.55));
+      z-index: 10;
+    }
+
+    .start-card {
+      width: min(420px, 92vw);
+      background: rgba(20, 14, 30, 0.92);
+      border: 2px solid rgba(255,255,255,0.18);
+      border-radius: 16px;
+      padding: 22px;
+      text-align: center;
+      box-shadow: 0 14px 30px rgba(0,0,0,0.45);
+    }
+
+    .start-card h1 {
+      margin: 0 0 8px;
+      font-size: 34px;
+      letter-spacing: 0.4px;
+    }
+
+    .start-card p {
+      margin: 0 0 18px;
+      color: #d8d1ef;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 10px;
+      padding: 12px 22px;
+      font-weight: 700;
+      font-size: 16px;
+      cursor: pointer;
+      color: #fff;
+      background: linear-gradient(180deg, #37c96b, #2a9d54);
+      box-shadow: 0 5px 0 rgba(0,0,0,0.25);
+    }
+    .btn:active { transform: translateY(2px); }
+
+    /* OYUN ALANI */
+    .game-wrap {
+      width: min(92vw, 620px);
+      display: grid;
+      gap: 14px;
+      justify-items: center;
+      padding: 14px;
+    }
+
+    .hud {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(31, 22, 43, 0.75);
+      border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-weight: 700;
+    }
+
+    .board-wrap {
+      background: #2b1f39;
+      border: 4px solid #8d6a3f;
+      border-radius: 14px;
+      padding: 10px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.35);
+      position: relative;
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(10, var(--cell));
+      grid-template-rows: repeat(10, var(--cell));
+      gap: var(--gap);
+      background: var(--grid);
+      padding: 6px;
+      border-radius: 10px;
+      touch-action: none;
+    }
+
+    .cell {
+      width: var(--cell);
+      height: var(--cell);
+      border-radius: var(--radius);
+      background: #3b3148;
+      border: 1px solid rgba(0,0,0,0.25);
+    }
+
+    .filled {
+      box-shadow: inset 0 -4px 0 rgba(0,0,0,0.22), 0 0 10px rgba(255,255,255,0.22);
+    }
+
+    .preview-ok { outline: 2px solid #ffffffb7; filter: brightness(1.08); }
+    .preview-bad { outline: 2px solid #ff6b6bcc; filter: brightness(0.8); }
+
+    /* ALTTA 3 SEKIL */
+    .tray {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    .piece-card {
+      min-height: 120px;
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.16);
+      border-radius: 12px;
+      display: grid;
+      place-items: center;
+      cursor: grab;
+      user-select: none;
+      padding: 8px;
+      transition: transform 0.08s ease, opacity 0.15s ease;
+    }
+    .piece-card:active { transform: scale(0.98); }
+    .piece-card.used { opacity: 0.25; pointer-events: none; }
+
+    .piece-grid {
+      display: grid;
+      gap: var(--gap);
+      justify-content: center;
+      align-content: center;
+    }
+
+    .piece-cell {
+      width: var(--cell);   /* BLOK BOYU = TABLA HUCRESI BOYU */
+      height: var(--cell);
+      border-radius: var(--radius);
+      background: transparent;
+    }
+
+    .piece-cell.on {
+      box-shadow: inset 0 -4px 0 rgba(0,0,0,0.22), 0 0 10px rgba(255,255,255,0.22);
+    }
+
+    .helper {
+      font-size: 12px;
+      opacity: 0.85;
+      text-align: center;
+    }
+
+    .top-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .btn-small {
+      border: none;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-weight: 700;
+      cursor: pointer;
+      color: #fff;
+      background: #5f4b80;
+    }
+
+    /* PATLAMA PARCACIKLARI */
+    .particle {
+      position: absolute;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      pointer-events: none;
+      animation: pop 500ms ease-out forwards;
+      box-shadow: 0 0 10px rgba(255,255,255,0.8);
+    }
+
+    @keyframes pop {
+      from { transform: translate(0,0) scale(1); opacity: 1; }
+      to   { transform: translate(var(--dx), var(--dy)) scale(0.2); opacity: 0; }
+    }
+
+    @media (max-width: 680px) {
+      :root { --cell: 30px; }
+      .piece-card { min-height: 96px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- GIRIS -->
+  <div id="startScreen">
+    <div class="start-card">
+      <h1>Block Puzzle</h1>
+      <p>
+        Sekilleri surukleyip tahtaya birak.<br>
+        Tam dolan satir veya sutun patlayip temizlenir.
+      </p>
+      <button class="btn" id="playBtn">Oyna</button>
+    </div>
+  </div>
+
+  <!-- OYUN -->
+  <div class="game-wrap hidden" id="gameWrap">
+    <div class="hud">
+      <div>Skor: <span id="score">0</span></div>
+      <div class="top-actions">
+        <button class="btn-small" id="restartBtn">Yeniden Baslat</button>
+      </div>
+    </div>
+
+    <div class="board-wrap" id="boardWrap">
+      <div class="board" id="board"></div>
+    </div>
+
+    <div class="tray" id="tray"></div>
+    <div class="helper">Sekli sec -> tahtada hucreye birak</div>
+  </div>
+
+  <script>
+    const BOARD_SIZE = 10;
+    const COLORS = ["#00d5ff", "#29f16b", "#ff4ed2", "#ffd93d", "#56a3ff", "#ff6a3d"];
+
+    const SHAPES = [
+      [[1]],
+      [[1,1]],
+      [[1,1,1]],
+      [[1,1,1,1]],
+      [[1,1],[1,1]],
+      [[1,0],[1,1]],
+      [[0,1],[1,1]],
+      [[1,0,0],[1,1,1]],
+      [[0,0,1],[1,1,1]],
+      [[1,1,1],[0,1,0]],
+      [[0,1,0],[1,1,1]],
+      [[1,1,0],[0,1,1]],
+      [[0,1,1],[1,1,0]],
+      [[1,0],[1,0],[1,1]],
+      [[0,1],[0,1],[1,1]]
+    ];
+
+    const startScreen = document.getElementById("startScreen");
+    const playBtn = document.getElementById("playBtn");
+    const gameWrap = document.getElementById("gameWrap");
+
+    const boardWrap = document.getElementById("boardWrap");
+    const boardEl = document.getElementById("board");
+    const trayEl = document.getElementById("tray");
+    const scoreEl = document.getElementById("score");
+    const restartBtn = document.getElementById("restartBtn");
+
+    const board = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(null));
+    const cellEls = [];
+    let score = 0;
+    let pieces = [];
+    let selectedPieceId = null;
+
+    // Board olustur
+    for (let r = 0; r < BOARD_SIZE; r++) {
+      for (let c = 0; c < BOARD_SIZE; c++) {
+        const d = document.createElement("div");
+        d.className = "cell";
+        d.dataset.r = r;
+        d.dataset.c = c;
+        boardEl.appendChild(d);
+        cellEls.push(d);
+      }
+    }
+
+    function getCellEl(r, c) {
+      return cellEls[r * BOARD_SIZE + c];
+    }
+
+    function randomShape() {
+      return SHAPES[Math.floor(Math.random() * SHAPES.length)].map(row => [...row]);
+    }
+
+    function randomColor() {
+      return COLORS[Math.floor(Math.random() * COLORS.length)];
+    }
+
+    function makePiece() {
+      return {
+        id: crypto.randomUUID(),
+        shape: randomShape(),
+        color: randomColor(),
+        used: false
+      };
+    }
+
+    function shapeCells(shape) {
+      const arr = [];
+      for (let r = 0; r < shape.length; r++) {
+        for (let c = 0; c < shape[r].length; c++) {
+          if (shape[r][c]) arr.push([r, c]);
+        }
+      }
+      return arr;
+    }
+
+    function canPlace(piece, br, bc) {
+      for (const [sr, sc] of shapeCells(piece.shape)) {
+        const r = br + sr;
+        const c = bc + sc;
+        if (r < 0 || c < 0 || r >= BOARD_SIZE || c >= BOARD_SIZE) return false;
+        if (board[r][c]) return false;
+      }
+      return true;
+    }
+
+    function paintBoard() {
+      for (let r = 0; r < BOARD_SIZE; r++) {
+        for (let c = 0; c < BOARD_SIZE; c++) {
+          const el = getCellEl(r, c);
+          el.className = "cell";
+          if (board[r][c]) {
+            el.style.background = board[r][c];
+            el.classList.add("filled");
+          } else {
+            el.style.background = "#3b3148";
+          }
+        }
+      }
+    }
+
+    function clearPreview() {
+      for (const el of cellEls) {
+        el.classList.remove("preview-ok", "preview-bad");
+      }
+    }
+
+    function previewPlacement(piece, br, bc) {
+      clearPreview();
+      const ok = canPlace(piece, br, bc);
+      for (const [sr, sc] of shapeCells(piece.shape)) {
+        const r = br + sr;
+        const c = bc + sc;
+        if (r < 0 || c < 0 || r >= BOARD_SIZE || c >= BOARD_SIZE) continue;
+        getCellEl(r, c).classList.add(ok ? "preview-ok" : "preview-bad");
+      }
+      return ok;
+    }
+
+    function explodeAtCells(cells, color = "#ffffff") {
+      const boardRect = boardWrap.getBoundingClientRect();
+      cells.forEach(([r, c]) => {
+        const cellRect = getCellEl(r, c).getBoundingClientRect();
+        const cx = cellRect.left - boardRect.left + cellRect.width / 2;
+        const cy = cellRect.top - boardRect.top + cellRect.height / 2;
+
+        for (let i = 0; i < 10; i++) {
+          const p = document.createElement("div");
+          p.className = "particle";
+          p.style.background = color;
+          p.style.left = cx + "px";
+          p.style.top = cy + "px";
+          const angle = Math.random() * Math.PI * 2;
+          const dist = 18 + Math.random() * 34;
+          p.style.setProperty("--dx", Math.cos(angle) * dist + "px");
+          p.style.setProperty("--dy", Math.sin(angle) * dist + "px");
+          boardWrap.appendChild(p);
+          p.addEventListener("animationend", () => p.remove());
+        }
+      });
+    }
+
+    function clearLinesAndExplode() {
+      const rows = [];
+      const cols = [];
+
+      for (let r = 0; r < BOARD_SIZE; r++) {
+        if (board[r].every(Boolean)) rows.push(r);
+      }
+
+      for (let c = 0; c < BOARD_SIZE; c++) {
+        let full = true;
+        for (let r = 0; r < BOARD_SIZE; r++) {
+          if (!board[r][c]) full = false;
+        }
+        if (full) cols.push(c);
+      }
+
+      if (!rows.length && !cols.length) return;
+
+      const blastCells = [];
+      rows.forEach(r => { for (let c = 0; c < BOARD_SIZE; c++) blastCells.push([r, c]); });
+      cols.forEach(c => { for (let r = 0; r < BOARD_SIZE; r++) blastCells.push([r, c]); });
+
+      explodeAtCells(blastCells, "#fff4a3");
+
+      rows.forEach(r => { for (let c = 0; c < BOARD_SIZE; c++) board[r][c] = null; });
+      cols.forEach(c => { for (let r = 0; r < BOARD_SIZE; r++) board[r][c] = null; });
+
+      score += (rows.length + cols.length) * 100;
+    }
+
+    function hasAnyMove() {
+      const remaining = pieces.filter(p => !p.used);
+      if (!remaining.length) return true;
+
+      for (const p of remaining) {
+        for (let r = 0; r < BOARD_SIZE; r++) {
+          for (let c = 0; c < BOARD_SIZE; c++) {
+            if (canPlace(p, r, c)) return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    function placePiece(piece, br, bc) {
+      for (const [sr, sc] of shapeCells(piece.shape)) {
+        board[br + sr][bc + sc] = piece.color;
+      }
+      piece.used = true;
+      score += shapeCells(piece.shape).length * 5;
+
+      clearLinesAndExplode();
+      updateScore();
+      paintBoard();
+      renderPieces();
+
+      if (pieces.every(p => p.used)) {
+        pieces = [makePiece(), makePiece(), makePiece()];
+        renderPieces();
+      }
+
+      if (!hasAnyMove()) {
+        setTimeout(() => {
+          alert("Oyun bitti! Skor: " + score);
+          resetGame();
+        }, 140);
+      }
+    }
+
+    function updateScore() {
+      scoreEl.textContent = score;
+    }
+
+    function renderPieces() {
+      trayEl.innerHTML = "";
+
+      pieces.forEach(piece => {
+        const card = document.createElement("div");
+        card.className = "piece-card" + (piece.used ? " used" : "");
+        card.dataset.id = piece.id;
+        card.draggable = !piece.used;
+
+        const rows = piece.shape.length;
+        const cols = piece.shape[0].length;
+
+        const pg = document.createElement("div");
+        pg.className = "piece-grid";
+        pg.style.gridTemplateColumns = `repeat(${cols}, var(--cell))`;
+        pg.style.gridTemplateRows = `repeat(${rows}, var(--cell))`;
+
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const sq = document.createElement("div");
+            sq.className = "piece-cell" + (piece.shape[r][c] ? " on" : "");
+            if (piece.shape[r][c]) sq.style.background = piece.color;
+            pg.appendChild(sq);
+          }
+        }
+
+        card.appendChild(pg);
+        trayEl.appendChild(card);
+
+        if (!piece.used) {
+          card.addEventListener("dragstart", (e) => {
+            e.dataTransfer.setData("piece-id", piece.id);
+          });
+
+          card.addEventListener("click", () => {
+            selectedPieceId = piece.id;
+            document.querySelectorAll(".piece-card").forEach(x => x.style.outline = "");
+            card.style.outline = "3px solid #ffffff";
+          });
+        }
+      });
+    }
+
+    function getPieceById(id) {
+      return pieces.find(p => p.id === id && !p.used);
+    }
+
+    function resetGame() {
+      for (let r = 0; r < BOARD_SIZE; r++) {
+        for (let c = 0; c < BOARD_SIZE; c++) board[r][c] = null;
+      }
+      score = 0;
+      selectedPieceId = null;
+      pieces = [makePiece(), makePiece(), makePiece()];
+      updateScore();
+      paintBoard();
+      renderPieces();
+      clearPreview();
+    }
+
+    // Drag & drop
+    boardEl.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      const id = e.dataTransfer.getData("piece-id");
+      const piece = getPieceById(id);
+      const cell = e.target.closest(".cell");
+      if (!piece || !cell) return;
+
+      previewPlacement(piece, +cell.dataset.r, +cell.dataset.c);
+    });
+
+    boardEl.addEventListener("drop", (e) => {
+      e.preventDefault();
+      const id = e.dataTransfer.getData("piece-id");
+      const piece = getPieceById(id);
+      const cell = e.target.closest(".cell");
+      clearPreview();
+      if (!piece || !cell) return;
+
+      const r = +cell.dataset.r;
+      const c = +cell.dataset.c;
+      if (canPlace(piece, r, c)) placePiece(piece, r, c);
+    });
+
+    boardEl.addEventListener("dragleave", clearPreview);
+
+    // Click/touch placement (mobil kolayligi)
+    boardEl.addEventListener("click", (e) => {
+      const cell = e.target.closest(".cell");
+      if (!cell || !selectedPieceId) return;
+      const piece = getPieceById(selectedPieceId);
+      if (!piece) return;
+
+      const r = +cell.dataset.r;
+      const c = +cell.dataset.c;
+      if (canPlace(piece, r, c)) {
+        placePiece(piece, r, c);
+        selectedPieceId = null;
+        document.querySelectorAll(".piece-card").forEach(x => x.style.outline = "");
+      } else {
+        previewPlacement(piece, r, c);
+        setTimeout(clearPreview, 130);
+      }
+    });
+
+    restartBtn.addEventListener("click", resetGame);
+
+    playBtn.addEventListener("click", () => {
+      startScreen.classList.add("hidden");
+      gameWrap.classList.remove("hidden");
+      resetGame();
+    });
+  </script>
+</body>
+</html>
